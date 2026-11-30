@@ -255,10 +255,10 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl(url)
     }
 
-    private suspend fun waitUntil(timeoutMs: Long = 20000, checkJs: String): Boolean {
+    private suspend fun waitUntil(timeoutMs: Long = 20000, checkJs: () -> String): Boolean {
         val start = System.currentTimeMillis()
         while (System.currentTimeMillis() - start < timeoutMs) {
-            val res = evalJs(checkJs)
+            val res = evalJs(checkJs())
             if (res == "true") return true
             delay(450)
         }
