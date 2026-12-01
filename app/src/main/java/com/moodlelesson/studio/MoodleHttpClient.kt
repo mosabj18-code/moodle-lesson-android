@@ -39,6 +39,13 @@ object MoodleHttpClient {
         .cookieJar(cookieJar)
         .followRedirects(true)
         .followSslRedirects(true)
+        .addInterceptor { chain ->
+            val req = chain.request().newBuilder()
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
+                .header("Accept-Language", "ar,en;q=0.9")
+                .build()
+            chain.proceed(req)
+        }
         .connectTimeout(45, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(90, TimeUnit.SECONDS)
@@ -61,9 +68,13 @@ object MoodleHttpClient {
     }
 
     fun login(baseUrl: String, username: String, password: String): List<MoodleCourse> {
+        cookieStore.clear()
+        currentSesskey = null
         val base = baseUrl.trimEnd('/')
         val loginPageUrl = "$base/moodle/login/index.php"
         val loginDoc = getDoc(loginPageUrl)
+        val formEl = loginDoc.selectFirst("form#login, form.login-form")
+        val actionUrl = formEl?.absUrl("action")?.takeIf { it.isNotBlank() } ?: loginPageUrl
         val loginToken = loginDoc.selectFirst("input[name=logintoken]")?.attr("value") ?: ""
 
         val form = FormBody.Builder()
@@ -73,12 +84,20 @@ object MoodleHttpClient {
             .add("password", password)
             .build()
 
-        val req = Request.Builder().url(loginPageUrl).post(form).build()
+        val req = Request.Builder()
+            .url(actionUrl)
+            .header("Referer", loginPageUrl)
+            .header("Origin", base)
+            .post(form)
+            .build()
+
         http.newCall(req).execute().use { res ->
             val body = res.body?.string() ?: ""
             val finalUrl = res.request.url.toString()
-            if (finalUrl.contains("/login/index.php")) {
-                throw IllegalStateException("فشل تسجيل الدخول — تأكد من اسم المستخدم وكلمة المرور.")
+            if (finalUrl.contains("/login/index.php") && !body.contains("sesskey")) {
+                val errDoc = Jsoup.parse(body)
+                val alert = errDoc.selectFirst(".loginerrors, .alert-danger")?.text()?.trim()
+                throw IllegalStateException(alert?.takeIf { it.isNotBlank() } ?: "فشل تسجيل الدخول (${res.code}) — تأكد من البيانات.")
             }
             currentSesskey = extractSesskey(body)
         }
