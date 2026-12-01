@@ -27,10 +27,15 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var apiKeyInput: EditText
     private lateinit var moodleUrlInput: EditText
+    private lateinit var gradeInput: EditText
+    private lateinit var subjectInput: EditText
+    private lateinit var weekInput: EditText
+    private lateinit var customPromptInput: EditText
     private lateinit var studioStatusText: TextView
     private lateinit var previewContainer: LinearLayout
     private lateinit var detectedMetaText: TextView
     private lateinit var posterPreviewImage: ImageView
+    private lateinit var posterPromptInput: EditText
     private lateinit var scormTitleInput: EditText
     private lateinit var assignTitleInput: EditText
     private lateinit var assignDescInput: EditText
@@ -78,10 +83,15 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         apiKeyInput = findViewById(R.id.apiKeyInput)
         moodleUrlInput = findViewById(R.id.moodleUrlInput)
+        gradeInput = findViewById(R.id.gradeInput)
+        subjectInput = findViewById(R.id.subjectInput)
+        weekInput = findViewById(R.id.weekInput)
+        customPromptInput = findViewById(R.id.customPromptInput)
         studioStatusText = findViewById(R.id.studioStatusText)
         previewContainer = findViewById(R.id.previewContainer)
         detectedMetaText = findViewById(R.id.detectedMetaText)
         posterPreviewImage = findViewById(R.id.posterPreviewImage)
+        posterPromptInput = findViewById(R.id.posterPromptInput)
         scormTitleInput = findViewById(R.id.scormTitleInput)
         assignTitleInput = findViewById(R.id.assignTitleInput)
         assignDescInput = findViewById(R.id.assignDescInput)
@@ -119,6 +129,8 @@ class MainActivity : AppCompatActivity() {
     private fun setupClicks() {
         findViewById<Button>(R.id.pickPdfBtn).setOnClickListener { pdfPicker.launch("application/pdf") }
         findViewById<Button>(R.id.generateBtn).setOnClickListener { generateLesson() }
+        findViewById<Button>(R.id.regenerateScormBtn).setOnClickListener { generateLesson() }
+        findViewById<Button>(R.id.regeneratePosterBtn).setOnClickListener { regeneratePosterOnly() }
 
         findViewById<Button>(R.id.previewScormBtn).setOnClickListener {
             val f = scormHtmlFile
@@ -157,11 +169,18 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        studioStatusText.text = "⏳ جاري تحليل الـ PDF وتوليد السكورم والواجب والمنتدى والبوستر..."
+        studioStatusText.text = "⏳ جاري تحليل الـ PDF وبناء السكورم وفق القواعد المحددة..."
+        val gHint = gradeInput.text.toString().trim()
+        val sHint = subjectInput.text.toString().trim()
+        val wHint = weekInput.text.toString().trim()
+        val cPrompt = customPromptInput.text.toString().trim()
+
         lifecycleScope.launch {
             try {
                 val jobDir = File(filesDir, "lesson_${System.currentTimeMillis()}")
-                val lesson = withContext(Dispatchers.IO) { GeminiClient.generateLessonFromPdf(apiKey, pdf) }
+                val lesson = withContext(Dispatchers.IO) {
+                    GeminiClient.generateLessonFromPdf(apiKey, pdf, gHint, sHint, wHint, cPrompt)
+                }
                 val zip = withContext(Dispatchers.IO) { ScormBuilder.buildZip(lesson, jobDir) }
                 val htmlOut = File(jobDir, "scorm_preview.html").apply {
                     writeText(ScormBuilder.buildZipPreviewHtml(lesson, jobDir), Charsets.UTF_8)
@@ -183,6 +202,7 @@ class MainActivity : AppCompatActivity() {
                 detectedWeekHint = lesson.week
 
                 detectedMetaText.text = "المادة: ${lesson.subject} | الصف: ${lesson.grade} | الأسبوع: ${lesson.week} (SCORM: ${zip.length() / 1024} KB)"
+                posterPromptInput.setText(lesson.posterPrompt)
                 scormTitleInput.setText(lesson.scormTitle)
                 assignTitleInput.setText(lesson.assignmentTitle)
                 assignDescInput.setText(lesson.assignmentDescription)
@@ -203,6 +223,25 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 studioStatusText.text = "❌ خطأ: ${e.message}"
+            }
+        }
+    }
+
+    private fun regeneratePosterOnly() {
+        val apiKey = apiKeyInput.text.toString().trim()
+        val pPrompt = posterPromptInput.text.toString().trim()
+        if (apiKey.isEmpty() || pPrompt.isEmpty()) return
+        studioStatusText.text = "🎨 جاري إعادة توليد البوستر..."
+        lifecycleScope.launch {
+            try {
+                val out = File(filesDir, "poster_${System.currentTimeMillis()}.png")
+                val pFile = withContext(Dispatchers.IO) { GeminiClient.generatePosterImage(apiKey, pPrompt, out) }
+                posterFile = pFile
+                posterPreviewImage.setImageBitmap(BitmapFactory.decodeFile(pFile.absolutePath))
+                posterPreviewImage.visibility = View.VISIBLE
+                studioStatusText.text = "✅ تم تحديث البوستر بنجاح!"
+            } catch (e: Exception) {
+                studioStatusText.text = "❌ تعذّر توليد البوستر: ${e.message}"
             }
         }
     }

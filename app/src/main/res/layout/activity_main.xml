@@ -57,6 +57,46 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/gradeInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="3dp"
+                    android:hint="الصف (مثال: الثاني)" />
+
+                <EditText
+                    android:id="@+id/subjectInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="3dp"
+                    android:hint="المادة (مثال: الرياضيات)" />
+
+                <EditText
+                    android:id="@+id/weekInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="الأسبوع (الحادي عشر)" />
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/customPromptInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:hint="برومبت إضافي (اختياري): اكتب فكرة أو توجيهاً خاصاً..."
+                android:minLines="2"
+                android:gravity="top"
+                android:inputType="textMultiLine" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:orientation="horizontal">
 
@@ -103,12 +143,28 @@
                     android:padding="8dp"
                     android:textStyle="bold" />
 
-                <Button
-                    android:id="@+id/previewScormBtn"
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="👁️ معاينة السكورم قبل النشر" />
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/previewScormBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="4dp"
+                        android:text="👁️ معاينة السكورم" />
+
+                    <Button
+                        android:id="@+id/regenerateScormBtn"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:layout_marginStart="4dp"
+                        android:text="🔄 إعادة توليد السكورم" />
+                </LinearLayout>
 
                 <ImageView
                     android:id="@+id/posterPreviewImage"
@@ -118,6 +174,28 @@
                     android:adjustViewBounds="true"
                     android:scaleType="fitCenter"
                     android:contentDescription="بوستر المنتدى" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="تعديل وصف البوستر (Prompt):"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/posterPromptInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minLines="2"
+                    android:gravity="top"
+                    android:inputType="textMultiLine" />
+
+                <Button
+                    android:id="@+id/regeneratePosterBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="4dp"
+                    android:text="🎨 إعادة توليد البوستر" />
 
                 <TextView
                     android:layout_width="match_parent"

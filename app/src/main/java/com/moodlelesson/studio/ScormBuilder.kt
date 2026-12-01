@@ -54,45 +54,72 @@ object ScormBuilder {
   </resources>
 </manifest>"""
 
-    private fun renderHtml(lesson: GeneratedLesson): String {
-        val sections = lesson.sections.take(3)
-        val totalSlides = 2 + sections.size
-        val stepNames = listOf("الخطوة 1 من $totalSlides: أهداف الدرس") +
-            sections.mapIndexed { idx, s -> "الخطوة ${idx + 2} من $totalSlides: ${s.tabLabel.ifBlank { s.heading }}" } +
-            listOf("الخطوة $totalSlides من $totalSlides: سؤال بسيط")
+    private fun renderQuestionBlock(q: LessonQuestion, qIdx: Int): String {
+        val opts = q.options.mapIndexed { idx, opt ->
+            val ok = if (idx == q.correctIndex) "true" else "false"
+            """<button class="quiz-option" onclick="checkQ(this, $qIdx, $ok, ${JSONObject.quote(q.explanation).replace("\"", "&quot;")})">${esc(opt)}</button>"""
+        }.joinToString("\n")
+        return """
+        <div class="q-block" id="qblock-$qIdx">
+          <div class="card-box b-blue"><p style="font-weight:700;">${esc(q.question)}</p></div>
+          $opts
+          <div id="qfb-$qIdx" class="feedback"></div>
+        </div>
+        """.trimIndent()
+    }
 
-        val tabsHtml = buildString {
-            append("""<button class="step-tab active" onclick="goToSlide(0)">1. الأهداف</button>""")
-            sections.forEachIndexed { idx, s ->
-                append("""<button class="step-tab" onclick="goToSlide(${idx + 1})">${idx + 2}. ${esc(s.tabLabel.ifBlank { "الشرح" })}</button>""")
-            }
-            append("""<button class="step-tab" onclick="goToSlide(${totalSlides - 1})">$totalSlides. سؤال بسيط</button>""")
+    private fun renderHtml(lesson: GeneratedLesson): String {
+        val stepTitles = mutableListOf("الأهداف")
+        val slides = mutableListOf<String>()
+
+        // 1. Objectives
+        val objHtml = lesson.objectives.joinToString("\n") { """<div class="card-box b-blue">✅ ${esc(it)}</div>""" }
+        slides.add("""<h2>🎯 أهداف الدرس</h2>$objHtml""")
+
+        // 2. Lesson as in card (if present)
+        if (lesson.lessonContentParagraphs.isNotEmpty()) {
+            stepTitles.add("الدرس")
+            val bodyHtml = lesson.lessonContentParagraphs.joinToString("\n") { """<div class="card-box b-green"><p>${esc(it)}</p></div>""" }
+            slides.add("""<h2>📖 ${esc(lesson.lessonContentTitle.ifBlank { "نص الدرس" })}</h2>$bodyHtml""")
         }
 
-        val objHtml = lesson.objectives.joinToString("\n") { """<div class="card-box b-blue">✅ ${esc(it)}</div>""" }
+        // 3. Exercises explanation (if present)
+        if (lesson.exercisesGuide.isNotEmpty()) {
+            stepTitles.add("شرح التدريبات")
+            val exHtml = lesson.exercisesGuide.joinToString("\n") { ex ->
+                """<div class="card-box b-amber">
+                  <div style="font-weight:800;margin-bottom:4px;">✏️ ${esc(ex.title)}</div>
+                  <p>${esc(ex.explanation)}</p>
+                  ${if (ex.solvedExample.isNotBlank()) """<div class="example-box">💡 مثال توضيحي: ${esc(ex.solvedExample)}</div>""" else ""}
+                </div>"""
+            }
+            slides.add("""<h2>🧩 شرح وتوضيح التدريبات</h2>$exHtml""")
+        }
 
-        val secSlidesHtml = sections.mapIndexed { idx, sec ->
-            val slideIdx = idx + 1
-            val pts = sec.points.joinToString("\n") { """<div class="card-box b-amber">${esc(it)}</div>""" }
-            val exs = sec.examples.joinToString("\n") { """<div class="example-box">${esc(it)}</div>""" }
-            val nextLabel = if (slideIdx == totalSlides - 2) "التالي: سؤال بسيط ←" else "التالي ←"
-            """
-            <section class="slide">
-              <h2>${esc(sec.heading)}</h2>
-              ${if (sec.summary.isNotBlank()) """<div class="card-box b-green"><p>${esc(sec.summary)}</p></div>""" else ""}
-              $pts
-              ${if (exs.isNotBlank()) """<div class="examples-wrap"><strong>📌 أمثلة:</strong>$exs</div>""" else ""}
-              <div class="nav-row">
-                <button class="btn btn-secondary" onclick="goToSlide(${slideIdx - 1})">→ السابق</button>
-                <button class="btn btn-primary" onclick="goToSlide(${slideIdx + 1})">$nextLabel</button>
-              </div>
-            </section>
-            """.trimIndent()
+        // 4. Practice question (1 question similar to exercise)
+        stepTitles.add("تأكيد الفهم")
+        slides.add("""<h2>✅ سؤال لتأكيد الفهم</h2>${renderQuestionBlock(lesson.practiceQuestion, 0)}""")
+
+        // 5. Comprehensive questions
+        val compQs = lesson.comprehensiveQuestions.ifEmpty { listOf(lesson.practiceQuestion) }
+        stepTitles.add("أسئلة شاملة")
+        val compHtml = compQs.mapIndexed { idx, q -> renderQuestionBlock(q, idx + 1) }.joinToString("\n<hr style='margin:14px 0;border:none;border-top:1px solid #e2e8f0;'/>\n")
+        slides.add("""<h2>🏆 أسئلة شاملة</h2>$compHtml""")
+
+        val totalSlides = slides.size
+        val stepLabels = stepTitles.mapIndexed { i, t -> "الخطوة ${i + 1} من $totalSlides: $t" }
+        val tabsHtml = stepTitles.mapIndexed { i, t ->
+            """<button class="step-tab ${if (i == 0) "active" else ""}" onclick="goToSlide($i)">${i + 1}. ${esc(t)}</button>"""
         }.joinToString("\n")
 
-        val optsHtml = lesson.quiz.options.mapIndexed { idx, opt ->
-            val isCorrect = if (idx == lesson.quiz.correctIndex) "true" else "false"
-            """<button class="quiz-option" onclick="checkAnswer(this, $isCorrect)">${esc(opt)}</button>"""
+        val slidesHtml = slides.mapIndexed { i, content ->
+            val prevBtn = if (i == 0) """<button class="btn btn-secondary" disabled>السابق</button>"""
+            else """<button class="btn btn-secondary" onclick="goToSlide(${i - 1})">→ السابق</button>"""
+
+            val nextBtn = if (i == totalSlides - 1) """<button class="btn btn-primary" id="finishBtn" onclick="completeLesson()">إنهاء وحفظ النتيجة ✓</button>"""
+            else """<button class="btn btn-primary" onclick="goToSlide(${i + 1})">التالي ←</button>"""
+
+            """<section class="slide ${if (i == 0) "active" else ""}">$content<div class="nav-row">$prevBtn$nextBtn</div></section>"""
         }.joinToString("\n")
 
         return """<!DOCTYPE html>
@@ -115,7 +142,7 @@ object ScormBuilder {
     .progress-bar { height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
     .progress-fill { height:100%; width:${100 / totalSlides}%; background:linear-gradient(90deg,#0284c7,#16a34a); border-radius:999px; transition:width 0.3s ease; }
     .step-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
-    .step-tab { flex:1 1 100px; min-height:44px; border:2px solid var(--border); background:var(--card); color:var(--muted); padding:8px 6px; border-radius:12px; font-weight:700; font-size:0.84rem; }
+    .step-tab { flex:1 1 95px; min-height:44px; border:2px solid var(--border); background:var(--card); color:var(--muted); padding:8px 6px; border-radius:12px; font-weight:700; font-size:0.82rem; }
     .step-tab.active { background:var(--primary); color:#fff; border-color:var(--primary); }
     .slide { display:none; background:var(--card); border-radius:18px; padding:18px 16px; border:2px solid var(--border); }
     .slide.active { display:block; }
@@ -124,7 +151,7 @@ object ScormBuilder {
     .b-blue { background:var(--primary-light); border-color:#7dd3fc; }
     .b-green { background:var(--green-light); border-color:#86efac; }
     .b-amber { background:var(--amber-light); border-color:#fcd34d; }
-    .example-box { background:#f8fafc; border:1px solid #cbd5e1; border-right:5px solid var(--primary); border-radius:10px; padding:10px 12px; margin-top:8px; font-weight:600; }
+    .example-box { background:#fff; border:1px solid #cbd5e1; border-right:5px solid var(--primary); border-radius:10px; padding:10px 12px; margin-top:8px; font-weight:600; }
     .quiz-option { display:flex; align-items:center; width:100%; min-height:50px; background:#f8fafc; border:2px solid #cbd5e1; border-radius:14px; padding:12px 16px; margin-bottom:10px; font-size:1.05rem; font-weight:700; text-align:right; }
     .quiz-option.selected-correct { background:var(--green-light); border-color:var(--green); color:#166534; }
     .quiz-option.selected-wrong { background:var(--danger-light); border-color:var(--danger); color:#991b1b; }
@@ -151,23 +178,11 @@ object ScormBuilder {
       <p>${esc(lesson.subtitle)}</p>
     </div>
     <div class="progress-wrap">
-      <div class="progress-top"><span id="stepLabel">${esc(stepNames[0])}</span><span id="scormStatus">جاهز للتعلّم 🌟</span></div>
+      <div class="progress-top"><span id="stepLabel">${esc(stepLabels[0])}</span><span id="scormStatus">جاهز للتعلّم 🌟</span></div>
       <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
     </div>
     <div class="step-tabs">$tabsHtml</div>
-    <section class="slide active">
-      <h2>🎯 أهداف الدرس</h2>
-      $objHtml
-      <div class="nav-row"><button class="btn btn-secondary" disabled>السابق</button><button class="btn btn-primary" onclick="goToSlide(1)">ابدأ الشرح ←</button></div>
-    </section>
-    $secSlidesHtml
-    <section class="slide">
-      <h2>✅ سؤال بسيط للتحقق من الفهم</h2>
-      <div class="card-box b-blue"><p style="font-weight:700;">${esc(lesson.quiz.question)}</p></div>
-      $optsHtml
-      <div id="quizFeedback" class="feedback"></div>
-      <div class="nav-row"><button class="btn btn-secondary" onclick="goToSlide(${totalSlides - 2})">→ السابق</button><button class="btn btn-primary" id="finishBtn" onclick="completeLesson()" disabled>إنهاء وحفظ النتيجة ✓</button></div>
-    </section>
+    $slidesHtml
   </div>
   <script>
     var scormAPI = null, scormInitialized = false;
@@ -184,9 +199,9 @@ object ScormBuilder {
         }
       } catch(e){}
     });
-    var stepNames = ${JSONArray(stepNames)};
+    var stepNames = ${JSONArray(stepLabels)};
     var totalSlides = $totalSlides;
-    var answeredCorrectly = false;
+    var qScores = {};
     function goToSlide(i){
       document.querySelectorAll(".slide").forEach(function(s,idx){s.classList.toggle("active",idx===i);});
       document.querySelectorAll(".step-tab").forEach(function(t,idx){t.classList.toggle("active",idx===i);});
@@ -194,30 +209,33 @@ object ScormBuilder {
       document.getElementById("progressFill").style.width = Math.round(((i+1)/totalSlides)*100)+"%";
       window.scrollTo({top:0,behavior:"smooth"});
     }
-    function checkAnswer(btn, ok){
-      document.querySelectorAll(".quiz-option").forEach(function(b){b.classList.remove("selected-correct","selected-wrong");});
-      var fb = document.getElementById("quizFeedback"); fb.classList.add("show");
+    function checkQ(btn, qIdx, ok, exp){
+      var blk = document.getElementById("qblock-"+qIdx);
+      blk.querySelectorAll(".quiz-option").forEach(function(b){b.classList.remove("selected-correct","selected-wrong");});
+      var fb = document.getElementById("qfb-"+qIdx); fb.classList.add("show");
       if(ok){
         btn.classList.add("selected-correct"); fb.className="feedback show ok";
-        fb.textContent = "🌟 أحسنت! " + ${JSONObject.quote(lesson.quiz.explanation)};
-        answeredCorrectly = true; document.getElementById("finishBtn").disabled = false;
+        fb.textContent = "🌟 أحسنت! " + (exp || "إجابة صحيحة!");
+        qScores[qIdx] = 1;
       } else {
         btn.classList.add("selected-wrong"); fb.className="feedback show err";
         fb.textContent = "💡 حاول مرة أخرى! راجع الشرح ثم اختر الإجابة الصحيحة.";
+        qScores[qIdx] = 0;
       }
     }
     function completeLesson(){
+      var totalQ = document.querySelectorAll(".q-block").length || 1;
+      var right = Object.values(qScores).reduce(function(a,b){return a+b;}, 0);
+      var pct = Math.round((right / totalQ) * 100);
       if(scormInitialized && scormAPI){
         try {
-          scormAPI.LMSSetValue("cmi.core.score.raw", answeredCorrectly?"100":"0");
-          scormAPI.LMSSetValue("cmi.core.lesson_status","passed");
+          scormAPI.LMSSetValue("cmi.core.score.raw", String(pct));
+          scormAPI.LMSSetValue("cmi.core.lesson_status", pct >= 50 ? "passed" : "completed");
           scormAPI.LMSCommit(""); scormAPI.LMSFinish("");
         } catch(e){}
       }
-      document.getElementById("scormStatus").textContent="تم الإنجاز (100%) ✓";
+      document.getElementById("scormStatus").textContent="تم الإنجاز ("+pct+"%) ✓";
       document.getElementById("scormStatus").style.color="#16a34a";
-      var fb=document.getElementById("quizFeedback"); fb.className="feedback show ok";
-      fb.textContent="🎉 ممتاز! تم حفظ نتيجتك بنجاح.";
     }
   </script>
 </body>

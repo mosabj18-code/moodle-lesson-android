@@ -10,19 +10,17 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-data class LessonSection(
-    val tabLabel: String,
-    val heading: String,
-    val summary: String,
-    val points: List<String>,
-    val examples: List<String>
-)
-
-data class LessonQuiz(
+data class LessonQuestion(
     val question: String,
     val options: List<String>,
     val correctIndex: Int,
     val explanation: String
+)
+
+data class ExerciseGuide(
+    val title: String,
+    val explanation: String,
+    val solvedExample: String
 )
 
 data class GeneratedLesson(
@@ -33,8 +31,11 @@ data class GeneratedLesson(
     val scormTitle: String,
     val subtitle: String,
     val objectives: List<String>,
-    val sections: List<LessonSection>,
-    val quiz: LessonQuiz,
+    val lessonContentTitle: String,
+    val lessonContentParagraphs: List<String>,
+    val exercisesGuide: List<ExerciseGuide>,
+    val practiceQuestion: LessonQuestion,
+    val comprehensiveQuestions: List<LessonQuestion>,
     val assignmentTitle: String,
     val assignmentDescription: String,
     val forumTitle: String,
@@ -49,19 +50,23 @@ object GeminiClient {
         .writeTimeout(120, TimeUnit.SECONDS)
         .build()
 
-    private fun buildSchema(): JSONObject {
-        val sectionProps = JSONObject()
-            .put("tabLabel", JSONObject().put("type", "string"))
-            .put("heading", JSONObject().put("type", "string"))
-            .put("summary", JSONObject().put("type", "string"))
-            .put("points", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")))
-            .put("examples", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")))
-
-        val quizProps = JSONObject()
+    private fun questionSchema(): JSONObject {
+        val qProps = JSONObject()
             .put("question", JSONObject().put("type", "string"))
             .put("options", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")))
             .put("correctIndex", JSONObject().put("type", "integer"))
             .put("explanation", JSONObject().put("type", "string"))
+        return JSONObject()
+            .put("type", "object")
+            .put("properties", qProps)
+            .put("required", JSONArray(listOf("question", "options", "correctIndex", "explanation")))
+    }
+
+    private fun buildSchema(): JSONObject {
+        val exProps = JSONObject()
+            .put("title", JSONObject().put("type", "string"))
+            .put("explanation", JSONObject().put("type", "string"))
+            .put("solvedExample", JSONObject().put("type", "string"))
 
         val props = JSONObject()
             .put("grade", JSONObject().put("type", "string"))
@@ -71,14 +76,14 @@ object GeminiClient {
             .put("scormTitle", JSONObject().put("type", "string"))
             .put("subtitle", JSONObject().put("type", "string"))
             .put("objectives", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")))
-            .put("sections", JSONObject().put("type", "array").put("items", JSONObject()
+            .put("lessonContentTitle", JSONObject().put("type", "string"))
+            .put("lessonContentParagraphs", JSONObject().put("type", "array").put("items", JSONObject().put("type", "string")))
+            .put("exercisesGuide", JSONObject().put("type", "array").put("items", JSONObject()
                 .put("type", "object")
-                .put("properties", sectionProps)
-                .put("required", JSONArray(listOf("tabLabel", "heading", "summary", "points", "examples")))))
-            .put("quiz", JSONObject()
-                .put("type", "object")
-                .put("properties", quizProps)
-                .put("required", JSONArray(listOf("question", "options", "correctIndex", "explanation"))))
+                .put("properties", exProps)
+                .put("required", JSONArray(listOf("title", "explanation", "solvedExample")))))
+            .put("practiceQuestion", questionSchema())
+            .put("comprehensiveQuestions", JSONObject().put("type", "array").put("items", questionSchema()))
             .put("assignmentTitle", JSONObject().put("type", "string"))
             .put("assignmentDescription", JSONObject().put("type", "string"))
             .put("forumTitle", JSONObject().put("type", "string"))
@@ -90,21 +95,44 @@ object GeminiClient {
             .put("properties", props)
             .put("required", JSONArray(listOf(
                 "grade", "subject", "week", "lessonTitle", "scormTitle", "subtitle",
-                "objectives", "sections", "quiz", "assignmentTitle", "assignmentDescription",
-                "forumTitle", "forumPrompt", "posterPrompt"
+                "objectives", "lessonContentTitle", "lessonContentParagraphs", "exercisesGuide",
+                "practiceQuestion", "comprehensiveQuestions", "assignmentTitle",
+                "assignmentDescription", "forumTitle", "forumPrompt", "posterPrompt"
             )))
     }
 
-    fun generateLessonFromPdf(apiKey: String, pdfBytes: ByteArray): GeneratedLesson {
+    fun generateLessonFromPdf(
+        apiKey: String,
+        pdfBytes: ByteArray,
+        gradeHint: String = "",
+        subjectHint: String = "",
+        weekHint: String = "",
+        customPrompt: String = ""
+    ): GeneratedLesson {
         val pdfBase64 = Base64.encodeToString(pdfBytes, Base64.NO_WRAP)
+        val teacherOverrides = buildString {
+            if (gradeHint.isNotBlank()) appendLine("- الصف المحدد من المعلم (التزم به): $gradeHint")
+            if (subjectHint.isNotBlank()) appendLine("- المادة المحددة من المعلم (التزم بها): $subjectHint")
+            if (weekHint.isNotBlank()) appendLine("- الأسبوع المحدد من المعلم (استخدمه حرفياً في السكورم والبوستر ولا تخمن غيره): $weekHint")
+            if (customPrompt.isNotBlank()) appendLine("- توجيه إضافي من المعلم: $customPrompt")
+        }
+
         val prompt = """
-            أنت معلم خبير ومصمم تعليمي مبدع.
-            اقرأ ملف الـ PDF المرفق بدقة، واستخرج منه خطة تعليمية متكاملة مناسبة لعمر الطلاب وبأسلوب واضح على شاشات الجوال:
-            1. week: اسم الأسبوع فقط بدون اسم المادة مثل (الأسبوع التاسع) أو (الأسبوع الحادي عشر).
-            2. شرح تفاعلي (SCORM) مقسّم إلى 2-3 أقسام واضحة جداً، مع أمثلة من البطاقة، وسؤال واحد بسيط فقط للتحقق من الفهم.
-            3. واجب يحتوي على سؤالين فقط من صميم الدرس، بصياغة قصيرة واضحة ليسلّم الطالب إجابته نصياً.
-            4. منتدى نقاش بسؤال تفاعلي ممتع يشارك فيه الطلاب ويردون على بعضهم.
-            5. posterPrompt بالإنجليزية لتوليد بوستر كرتوني تعليمي جميل بنسبة 16:9 يضم لافتة عربية واضحة فيها عنوان الأسبوع وعنوان الدرس فقط، ويُظهر طلاباً كرتونيين بعمر مناسب تماماً للصف الدراسي وبمشهد يناسب الدرس، مع منع ظهور أي معلم أو معلمة ومنع استخدام الحيوانات كشخصيات.
+            أنت معلم خبير ومصمم تعليمي ومدقق لغوي وعلمي.
+            اقرأ ملف الـ PDF المرفق بدقة متناهية، وابنِ المحتوى وفقاً للمادة التعليمية المحددة والفئة العمرية للصف، مع الالتزام الصارم بهذه القواعد:
+            $teacherOverrides
+            قواعد بناء السكورم:
+            1. الأهداف (objectives): اعرض أهداف الدرس كما وردت في البطاقة بوضوح.
+            2. الدرس (lessonContentTitle + lessonContentParagraphs): اعرض نص الدرس / القصة / القاعدة / النشيد كما هو موجود في البطاقة بدقة (إذا وُجد).
+            3. شرح التدريبات (exercisesGuide): إذا وجدت تدريبات في البطاقة، اشرح فكرة كل تدريب وقدم توضيحاً ومثالاً محلولاً حسب الموجود في البطاقة.
+            4. سؤال تأكيد الفهم (practiceQuestion): ضع سؤالاً واحداً مشابهاً للتدريب لتأكيد الفهم.
+            5. أسئلة شاملة (comprehensiveQuestions): ضع 2 إلى 3 أسئلة شاملة مشابهة لتدريبات الدرس في النهاية.
+            6. التدقيق الصارم: تحرَّ صحة اللغة العربية/الإنجليزية والنحو والإملاء وصحة الأرقام والحسابات، وتأكد أن correctIndex (يبدأ من 0) يطابق الإجابة الصحيحة 100%.
+
+            قواعد الواجب والمنتدى والبوستر:
+            - assignmentDescription: سؤالان فقط من صميم الدرس بصياغة واضحة ومناسبة للجوال.
+            - forumPrompt: سؤال نقاشي ممتع ومناسب لعمر الطلاب يشاركون فيه ويردون على زملائهم.
+            - posterPrompt: وصف بالإنجليزية لتوليد بوستر كرتوني تعليمي 16:9 يضم لافتة عربية واضحة فيها العنوان الدقيق للأسبوع (${weekHint.ifBlank { "الأسبوع من الدرس" }}) وعنوان الدرس فقط، مع شخصيات طلاب كرتونية بعمر الصف المحدد فقط (يُمنع ظهور أي معلم أو معلمة، ويُمنع استخدام الحيوانات).
         """.trimIndent()
 
         val inputArray = JSONArray()
@@ -130,7 +158,12 @@ object GeminiClient {
             if (!res.isSuccessful) throw IllegalStateException("Gemini API Error (${res.code}): $raw")
             val json = JSONObject(raw)
             val text = extractOutputText(json)
-            return parseLesson(JSONObject(text))
+            val parsed = parseLesson(JSONObject(text))
+            return parsed.copy(
+                grade = gradeHint.ifBlank { parsed.grade },
+                subject = subjectHint.ifBlank { parsed.subject },
+                week = weekHint.ifBlank { parsed.week }
+            )
         }
     }
 
@@ -166,9 +199,7 @@ object GeminiClient {
                 val content = step.optJSONArray("content") ?: continue
                 for (j in 0 until content.length()) {
                     val part = content.getJSONObject(j)
-                    if (part.optString("type") == "text") {
-                        sb.append(part.optString("text"))
-                    }
+                    if (part.optString("type") == "text") sb.append(part.optString("text"))
                 }
             }
         }
@@ -199,19 +230,26 @@ object GeminiClient {
         return (0 until length()).map { optString(it) }
     }
 
+    private fun parseQuestion(q: JSONObject): LessonQuestion = LessonQuestion(
+        question = q.optString("question"),
+        options = q.optJSONArray("options").toStringList(),
+        correctIndex = q.optInt("correctIndex", 0),
+        explanation = q.optString("explanation")
+    )
+
     private fun parseLesson(j: JSONObject): GeneratedLesson {
-        val secArr = j.optJSONArray("sections") ?: JSONArray()
-        val sections = (0 until secArr.length()).map { i ->
-            val s = secArr.getJSONObject(i)
-            LessonSection(
-                tabLabel = s.optString("tabLabel"),
-                heading = s.optString("heading"),
-                summary = s.optString("summary"),
-                points = s.optJSONArray("points").toStringList(),
-                examples = s.optJSONArray("examples").toStringList()
+        val exArr = j.optJSONArray("exercisesGuide") ?: JSONArray()
+        val exercises = (0 until exArr.length()).map { i ->
+            val e = exArr.getJSONObject(i)
+            ExerciseGuide(
+                title = e.optString("title"),
+                explanation = e.optString("explanation"),
+                solvedExample = e.optString("solvedExample")
             )
         }
-        val q = j.optJSONObject("quiz") ?: JSONObject()
+        val compArr = j.optJSONArray("comprehensiveQuestions") ?: JSONArray()
+        val compQuestions = (0 until compArr.length()).map { parseQuestion(compArr.getJSONObject(it)) }
+
         return GeneratedLesson(
             grade = j.optString("grade"),
             subject = j.optString("subject"),
@@ -220,13 +258,11 @@ object GeminiClient {
             scormTitle = j.optString("scormTitle"),
             subtitle = j.optString("subtitle"),
             objectives = j.optJSONArray("objectives").toStringList(),
-            sections = sections,
-            quiz = LessonQuiz(
-                question = q.optString("question"),
-                options = q.optJSONArray("options").toStringList(),
-                correctIndex = q.optInt("correctIndex", 0),
-                explanation = q.optString("explanation")
-            ),
+            lessonContentTitle = j.optString("lessonContentTitle"),
+            lessonContentParagraphs = j.optJSONArray("lessonContentParagraphs").toStringList(),
+            exercisesGuide = exercises,
+            practiceQuestion = parseQuestion(j.optJSONObject("practiceQuestion") ?: JSONObject()),
+            comprehensiveQuestions = compQuestions,
             assignmentTitle = j.optString("assignmentTitle"),
             assignmentDescription = j.optString("assignmentDescription"),
             forumTitle = j.optString("forumTitle"),
