@@ -178,16 +178,61 @@ object MoodleHttpClient {
 
     fun getSections(baseUrl: String, courseId: String): List<MoodleSection> {
         val base = baseUrl.trimEnd('/')
-        val doc = getDoc("$base/moodle/course/view.php?id=$courseId")
-        if (currentSesskey == null) currentSesskey = extractSesskey(doc.html())
         val list = mutableListOf<MoodleSection>()
-        for (sec in doc.select("li.section")) {
-            val num = sec.attr("data-number").toIntOrNull()
-                ?: sec.id().removePrefix("section-").toIntOrNull()
-                ?: continue
-            val titleEl = sec.selectFirst(".sectionname, h3[data-for=section_title], .course-section-header h3")
-            val title = (titleEl?.text() ?: "القسم $num").replace(Regex("\\s+"), " ").trim()
-            list.add(MoodleSection(num, title, sec.text()))
+
+        // 1. Primary: Moodle 4.x course state AJAX API (fast, lightweight JSON)
+        val sess = currentSesskey
+        if (!sess.isNullOrBlank()) {
+            try {
+                val payload = JSONArray().put(
+                    JSONObject()
+                        .put("index", 0)
+                        .put("methodname", "core_courseformat_get_state")
+                        .put("args", JSONObject().put("courseid", courseId.toInt()))
+                )
+                val req = Request.Builder()
+                    .url("$base/moodle/lib/ajax/service.php?sesskey=$sess&info=core_courseformat_get_state")
+                    .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                http.newCall(req).execute().use { res ->
+                    val raw = res.body?.string() ?: "[]"
+                    val arr = JSONArray(raw)
+                    if (arr.length() > 0 && !arr.getJSONObject(0).optBoolean("error", false)) {
+                        val stateStr = arr.getJSONObject(0).optString("data", "{}")
+                        val state = JSONObject(stateStr)
+                        val sections = state.optJSONArray("section") ?: JSONArray()
+                        val cms = state.optJSONArray("cm") ?: JSONArray()
+                        val cmNamesById = HashMap<String, String>()
+                        for (j in 0 until cms.length()) {
+                            val cm = cms.getJSONObject(j)
+                            cmNamesById[cm.optString("id")] = cm.optString("name", "")
+                        }
+                        for (i in 0 until sections.length()) {
+                            val s = sections.getJSONObject(i)
+                            val num = s.optInt("number", -1)
+                            if (num < 0) continue
+                            val title = s.optString("title", "القسم $num").trim()
+                            val cmList = s.optJSONArray("cmlist") ?: JSONArray()
+                            val actNames = (0 until cmList.length()).mapNotNull { cmNamesById[cmList.optString(it)] }.joinToString(" ")
+                            list.add(MoodleSection(num, title, "$title $actNames"))
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 2. Fallback: parse course HTML page
+        if (list.isEmpty()) {
+            val doc = getDoc("$base/moodle/course/view.php?id=$courseId")
+            if (currentSesskey == null) currentSesskey = extractSesskey(doc.html())
+            for (sec in doc.select("li.section")) {
+                val num = sec.attr("data-number").toIntOrNull()
+                    ?: sec.id().removePrefix("section-").toIntOrNull()
+                    ?: continue
+                val titleEl = sec.selectFirst(".sectionname, h3[data-for=section_title], .course-section-header h3")
+                val title = (titleEl?.text() ?: "القسم $num").replace(Regex("\\s+"), " ").trim()
+                list.add(MoodleSection(num, title, sec.text()))
+            }
         }
         return list
     }
@@ -259,7 +304,14 @@ object MoodleHttpClient {
         builder.add("submitbutton2", "حفظ وعودة إلى المساق")
         val req = Request.Builder().url("$base/moodle/course/modedit.php").post(builder.build()).build()
         http.newCall(req).execute().use { res ->
+            val body = res.body?.string() ?: ""
             if (!res.isSuccessful) throw IllegalStateException("فشل الحفظ في Moodle (${res.code})")
+            val finalUrl = res.request.url.toString()
+            if (finalUrl.contains("modedit.php")) {
+                val errDoc = Jsoup.parse(body)
+                val msg = errDoc.selectFirst(".invalid-feedback, .alert-danger, .error")?.text()?.trim()
+                throw IllegalStateException(msg?.takeIf { it.isNotBlank() } ?: "لم يقبل Moodle حفظ النموذج — تحقق من الحقول.")
+            }
         }
     }
 
