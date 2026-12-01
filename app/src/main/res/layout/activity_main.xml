@@ -1,45 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="#F1F5F9"
     android:layoutDirection="rtl">
 
-    <!-- Top Tab Switcher -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="#1E3A8A"
-        android:orientation="horizontal"
-        android:padding="8dp">
-
-        <Button
-            android:id="@+id/tabStudioBtn"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="4dp"
-            android:text="1. الاستوديو (PDF)"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/tabMoodleBtn"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:layout_marginStart="4dp"
-            android:text="2. النشر في Moodle"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Tab 1: Studio -->
     <ScrollView
-        android:id="@+id/studioPanel"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:padding="12dp">
+        android:layout_height="match_parent"
+        android:padding="14dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -49,6 +18,18 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="#1E3A8A"
+                android:padding="14dp"
+                android:text="🎓 استوديو دروس Moodle السريع"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <!-- 1. Settings & PDF -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
                 android:text="مفتاح Gemini API"
                 android:textStyle="bold" />
 
@@ -62,7 +43,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:text="رابط منصة Moodle"
                 android:textStyle="bold" />
 
@@ -105,7 +86,7 @@
                 android:textColor="#1E3A8A"
                 android:textStyle="bold" />
 
-            <!-- Preview & Edit Fields -->
+            <!-- 2. Preview & Edit -->
             <LinearLayout
                 android:id="@+id/previewContainer"
                 android:layout_width="match_parent"
@@ -153,7 +134,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:text="عنوان الواجب"
                     android:textStyle="bold" />
 
@@ -165,7 +146,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:text="نص الواجب (سؤالين)"
                     android:textStyle="bold" />
 
@@ -180,7 +161,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:text="عنوان المنتدى"
                     android:textStyle="bold" />
 
@@ -192,7 +173,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:text="سؤال النقاش في المنتدى"
                     android:textStyle="bold" />
 
@@ -207,7 +188,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="8dp"
                     android:orientation="horizontal">
 
                     <CheckBox
@@ -231,109 +212,117 @@
                         android:checked="true"
                         android:text="منتدى + بوستر" />
                 </LinearLayout>
-
-                <Button
-                    android:id="@+id/goToMoodleBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="10dp"
-                    android:text="الانتقال إلى Moodle للنشر ←" />
             </LinearLayout>
-        </LinearLayout>
-    </ScrollView>
 
-    <!-- Tab 2: Embedded Moodle WebView + Controls -->
-    <LinearLayout
-        android:id="@+id/moodlePanel"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="vertical"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="#E2E8F0"
-            android:orientation="vertical"
-            android:padding="8dp">
+            <!-- 3. Direct Background Moodle Publishing -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="🚀 النشر المباشر على Moodle (في الخلفية)"
+                android:textColor="#059669"
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
                 android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/loadMoodleBtn"
+                <EditText
+                    android:id="@+id/moodleUserInput"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginEnd="4dp"
-                    android:text="🔑 فتح Moodle"
-                    android:textSize="12sp" />
+                    android:hint="اسم مستخدم Moodle" />
 
-                <Button
-                    android:id="@+id/fetchCoursesBtn"
+                <EditText
+                    android:id="@+id/moodlePassInput"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginEnd="4dp"
-                    android:text="📋 جلب المساقات"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/fetchSectionsBtn"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_weight="1"
-                    android:text="📅 جلب الأسابيع"
-                    android:textSize="12sp" />
+                    android:layout_marginStart="4dp"
+                    android:hint="كلمة المرور"
+                    android:inputType="textPassword" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/loginFetchBtn"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="6dp"
+                android:text="🔐 دخول وجلب المساقات والأسابيع" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="اختر المساق:"
+                android:textStyle="bold" />
 
             <Spinner
                 android:id="@+id/courseSpinner"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginTop="4dp" />
+                android:layout_height="44dp" />
 
-            <LinearLayout
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal">
+                android:layout_marginTop="6dp"
+                android:text="اختر الأسبوع:"
+                android:textStyle="bold" />
 
-                <EditText
-                    android:id="@+id/weekNameInput"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_weight="1"
-                    android:hint="اسم الأسبوع (مثال: الأسبوع الحادي عشر)"
-                    android:text="الأسبوع الحادي عشر"
-                    android:textSize="13sp" />
+            <Spinner
+                android:id="@+id/sectionSpinner"
+                android:layout_width="match_parent"
+                android:layout_height="44dp" />
 
-                <Button
-                    android:id="@+id/publishNowBtn"
-                    android:layout_width="wrap_content"
-                    android:layout_height="42dp"
-                    android:text="🚀 نشر الآن"
-                    android:textSize="13sp" />
-            </LinearLayout>
+            <Button
+                android:id="@+id/publishNowBtn"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#059669"
+                android:text="🚀 نشر الأنشطة المحددة الآن"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/publishLogText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="سجّل دخولك في Moodle بالأسفل ثم اضغط (جلب المساقات) ثم (نشر الآن)."
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="24dp"
+                android:background="#E2E8F0"
+                android:padding="10dp"
+                android:text="سجل النشر سيظهر هنا..."
                 android:textColor="#0F172A"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
+    </ScrollView>
+
+    <!-- Optional SCORM Preview Overlay -->
+    <LinearLayout
+        android:id="@+id/scormOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FFFFFF"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/closePreviewBtn"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:text="✖ إغلاق المعاينة" />
 
         <WebView
-            android:id="@+id/moodleWebView"
+            android:id="@+id/previewWebView"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>
