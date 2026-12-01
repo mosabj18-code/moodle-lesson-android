@@ -15,6 +15,8 @@ object ScormBuilder {
         .replace("\"", "&quot;")
         .replace("'", "&#39;")
 
+    fun buildZipPreviewHtml(lesson: GeneratedLesson, outDir: File): String = renderHtml(lesson)
+
     fun buildZip(lesson: GeneratedLesson, outDir: File): File {
         outDir.mkdirs()
         val html = renderHtml(lesson)

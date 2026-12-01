@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity() {
 
     private var selectedPdfBytes: ByteArray? = null
     private var scormZipFile: File? = null
+    private var scormHtmlFile: File? = null
     private var posterFile: File? = null
     private var pendingUploadFile: File? = null
     private val coursesList = mutableListOf<Pair<String, String>>() // name to url
@@ -160,6 +161,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.pickPdfBtn).setOnClickListener { pdfPicker.launch("application/pdf") }
 
         findViewById<Button>(R.id.generateBtn).setOnClickListener { generateLesson() }
+        findViewById<Button>(R.id.previewScormBtn).setOnClickListener {
+            val htmlFile = scormHtmlFile
+            if (htmlFile != null && htmlFile.exists()) {
+                studioPanel.visibility = View.GONE
+                moodlePanel.visibility = View.VISIBLE
+                webView.loadDataWithBaseURL("file://${htmlFile.parent}/", htmlFile.readText(Charsets.UTF_8), "text/html", "UTF-8", null)
+            }
+        }
         findViewById<Button>(R.id.loadMoodleBtn).setOnClickListener {
             val base = moodleUrlInput.text.toString().trim().trimEnd('/')
             webView.loadUrl("$base/moodle/login/index.php")
@@ -207,6 +216,9 @@ class MainActivity : AppCompatActivity() {
                 val zip = withContext(Dispatchers.IO) {
                     ScormBuilder.buildZip(lesson, jobDir)
                 }
+                val htmlOut = File(jobDir, "scorm_preview.html").apply {
+                    writeText(ScormBuilder.buildZipPreviewHtml(lesson, jobDir), Charsets.UTF_8)
+                }
                 var pFile: File? = null
                 var posterErr: String? = null
                 try {
@@ -218,8 +230,9 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 scormZipFile = zip
+                scormHtmlFile = htmlOut
                 posterFile = pFile
-                detectedMetaText.text = "المادة: ${lesson.subject} | الصف: ${lesson.grade} | الأسبوع: ${lesson.week}"
+                detectedMetaText.text = "المادة: ${lesson.subject} | الصف: ${lesson.grade} | الأسبوع: ${lesson.week} (SCORM: ${zip.length() / 1024} KB)"
                 if (lesson.week.isNotBlank()) weekNameInput.setText(lesson.week)
                 scormTitleInput.setText(lesson.scormTitle)
                 assignTitleInput.setText(lesson.assignmentTitle)
@@ -353,18 +366,23 @@ class MainActivity : AppCompatActivity() {
             if (openActivityChooser(weekRaw, "واجب|Assignment", assignTitleInput.text.toString())) {
                 val titleQ = JSONObject.quote(assignTitleInput.text.toString())
                 val descQ = JSONObject.quote(assignDescInput.text.toString())
+                waitUntil(15000) { """(function(){ var f=document.querySelector('iframe#id_introeditor_ifr, iframe.tox-edit-area__iframe'); return !!(f && f.contentDocument && f.contentDocument.body); })()""" }
                 evalJs("""
                     (function(){
                       document.getElementById('id_name').value = $titleQ;
                       var cb = document.getElementById('id_assignsubmission_onlinetext_enabled');
                       if(cb && !cb.checked) cb.click();
+                      var pHtml = $descQ.split('\n').map(function(l){return '<p>'+l+'</p>';}).join('');
                       var ifr = document.querySelector('iframe#id_introeditor_ifr, iframe.tox-edit-area__iframe');
                       if(ifr && ifr.contentDocument && ifr.contentDocument.body){
-                        ifr.contentDocument.body.innerHTML = $descQ.split('\n').map(function(l){return '<p>'+l+'</p>';}).join('');
+                        ifr.contentDocument.body.innerHTML = pHtml;
+                        ifr.contentDocument.body.dispatchEvent(new Event('input', {bubbles:true}));
                       }
+                      var ta = document.getElementById('id_introeditor');
+                      if(ta) ta.value = pHtml;
                     })()
                 """.trimIndent())
-                delay(500)
+                delay(700)
                 evalJs("""document.getElementById('id_submitbutton2').click();""")
                 waitReturnToCourse(courseUrl)
             }
@@ -375,6 +393,7 @@ class MainActivity : AppCompatActivity() {
             if (openActivityChooser(weekRaw, "منتدى|Forum", forumTitleInput.text.toString())) {
                 val titleQ = JSONObject.quote(forumTitleInput.text.toString())
                 val promptQ = JSONObject.quote(forumPromptInput.text.toString())
+                waitUntil(15000) { """(function(){ var f=document.querySelector('iframe#id_introeditor_ifr, iframe.tox-edit-area__iframe'); return !!(f && f.contentDocument && f.contentDocument.body); })()""" }
                 evalJs("""
                     (function(){
                       document.getElementById('id_name').value = $titleQ;
@@ -383,6 +402,7 @@ class MainActivity : AppCompatActivity() {
                       var ifr = document.querySelector('iframe#id_introeditor_ifr, iframe.tox-edit-area__iframe');
                       if(ifr && ifr.contentDocument && ifr.contentDocument.body){
                         ifr.contentDocument.body.innerHTML = '';
+                        ifr.contentDocument.body.dispatchEvent(new Event('input', {bubbles:true}));
                       }
                     })()
                 """.trimIndent())
@@ -390,11 +410,11 @@ class MainActivity : AppCompatActivity() {
                 val pFile = posterFile
                 if (pFile != null && pFile.exists()) {
                     evalJs("""(function(){ var b = document.querySelector('button[aria-label*="صورة"], button[title*="صورة"], button[aria-label*="Image"]'); if(b) b.click(); })()""")
-                    if (waitUntil(10000) { """!!document.querySelector('button.openimagebrowser')""" }) {
+                    if (waitUntil(12000) { """!!document.querySelector('button.openimagebrowser')""" }) {
                         evalJs("""document.querySelector('button.openimagebrowser').click();""")
-                        delay(700)
-                        uploadInFilePicker(pFile)
-                        if (waitUntil(20000) { """!!document.querySelector('button.tiny_image_urlentrysubmit')""" }) {
+                        delay(900)
+                        uploadInFilePicker(pFile, "image/png")
+                        if (waitUntil(25000) { """!!document.querySelector('button.tiny_image_urlentrysubmit')""" }) {
                             evalJs("""
                                 (function(){
                                   var cb = document.querySelector('input.tiny_image_presentation, #_tiny_image_presentation');
@@ -403,7 +423,7 @@ class MainActivity : AppCompatActivity() {
                                   if(btn) btn.click();
                                 })()
                             """.trimIndent())
-                            delay(1000)
+                            delay(1200)
                         }
                     }
                 }
@@ -414,10 +434,13 @@ class MainActivity : AppCompatActivity() {
                       if(ifr && ifr.contentDocument && ifr.contentDocument.body){
                         var pHtml = $promptQ.split('\n').map(function(l){return '<p>'+l+'</p>';}).join('');
                         ifr.contentDocument.body.innerHTML += pHtml;
+                        ifr.contentDocument.body.dispatchEvent(new Event('input', {bubbles:true}));
+                        var ta = document.getElementById('id_introeditor');
+                        if(ta) ta.value = ifr.contentDocument.body.innerHTML;
                       }
                     })()
                 """.trimIndent())
-                delay(500)
+                delay(700)
                 evalJs("""document.getElementById('id_submitbutton2').click();""")
                 waitReturnToCourse(courseUrl)
             }
@@ -429,7 +452,9 @@ class MainActivity : AppCompatActivity() {
     private suspend fun openActivityChooser(weekRaw: String, typeRegex: String, duplicateCheckTitle: String): Boolean {
         val weekQ = JSONObject.quote(weekRaw)
         val dupQ = JSONObject.quote(duplicateCheckTitle)
-        val exists = evalJs("""
+
+        // Step 1: Expand section first if collapsed
+        val expandedState = evalJs("""
             (function(){
               var norm = function(s){ return (s||"").replace(/[أإآ]/g,"ا").replace(/\s+/g," ").trim(); };
               var target = norm($weekQ).match(/(الاسبوع\s+(?:\S+\s+عشر|\S+))/);
@@ -437,51 +462,89 @@ class MainActivity : AppCompatActivity() {
               var sec = Array.from(document.querySelectorAll('li.section')).find(function(s){ return norm(s.innerText).includes(w); });
               if(!sec) return "NO_SEC";
               var tog = sec.querySelector('a[data-for="sectiontoggler"]');
-              if(tog && tog.getAttribute('aria-expanded')==='false') tog.click();
+              if(tog && tog.getAttribute('aria-expanded')==='false'){ tog.click(); return "EXPANDED"; }
+              return "OPEN";
+            })()
+        """.trimIndent())
+        if (expandedState.contains("NO_SEC")) {
+            publishLogText.text = "⚠️ لم يتم العثور على القسم ($weekRaw) في المقرر."
+            return false
+        }
+        if (expandedState.contains("EXPANDED")) delay(900)
+
+        // Step 2: Check duplicate and click Add an activity button
+        val clickRes = evalJs("""
+            (function(){
+              var norm = function(s){ return (s||"").replace(/[أإآ]/g,"ا").replace(/\s+/g," ").trim(); };
+              var target = norm($weekQ).match(/(الاسبوع\s+(?:\S+\s+عشر|\S+))/);
+              var w = target ? target[1] : norm($weekQ);
+              var sec = Array.from(document.querySelectorAll('li.section')).find(function(s){ return norm(s.innerText).includes(w); });
+              if(!sec) return "NO_SEC";
               if(norm(sec.innerText).includes(norm($dupQ))) return "DUP";
               var btn = sec.querySelector('.divider.always-visible button.section-modchooser-link[data-action="open-chooser"]');
               if(btn){ btn.scrollIntoView(); btn.click(); return "OK"; }
               return "NO_BTN";
             })()
         """.trimIndent())
-        if (exists.contains("DUP")) {
+        if (clickRes.contains("DUP")) {
             publishLogText.text = "⏭️ تم تجاوز ($duplicateCheckTitle) — موجود مسبقاً."
             return false
         }
-        if (!exists.contains("OK")) {
-            delay(800)
+        if (!clickRes.contains("OK")) {
+            publishLogText.text = "⚠️ لم يظهر زر (أضف نشاطاً) داخل القسم."
+            return false
         }
         val regQ = JSONObject.quote(typeRegex)
-        if (!waitUntil(12000) { """!!Array.from(document.querySelectorAll('.modchooser .optionname, .modchooser a.d-flex')).find(function(e){return new RegExp($regQ,'i').test(e.innerText);})""" }) {
+        if (!waitUntil(15000) { """!!Array.from(document.querySelectorAll('.modchooser .optionname, .modchooser a.d-flex')).find(function(e){return new RegExp($regQ,'i').test(e.innerText);})""" }) {
             return false
         }
         evalJs("""Array.from(document.querySelectorAll('.modchooser .optionname, .modchooser a.d-flex')).find(function(e){return new RegExp($regQ,'i').test(e.innerText);}).click();""")
         waitUntil(15000) { """!!document.getElementById('id_name')""" }
-        delay(600)
+        delay(800)
         return true
     }
 
     private suspend fun uploadViaFileManager(file: File) {
         waitUntil(20000) { """!!document.querySelector('#id_packagefile_fieldset .filemanager.fm-loaded .fp-btn-add a')""" }
         evalJs("""document.querySelector('#id_packagefile_fieldset .filemanager.fm-loaded .fp-btn-add a').click();""")
-        delay(600)
-        uploadInFilePicker(file)
-        waitUntil(30000) { """!!document.querySelector('#id_packagefile_fieldset .fp-content .fp-file')""" }
+        delay(800)
+        uploadInFilePicker(file, "application/zip")
+        waitUntil(35000) { """!!document.querySelector('#id_packagefile_fieldset .fp-content .fp-file')""" }
     }
 
-    private suspend fun uploadInFilePicker(file: File) {
+    private suspend fun uploadInFilePicker(file: File, mimeType: String) {
         evalJs("""
             (function(){
               var tab = Array.from(document.querySelectorAll('.fp-repo-area a')).find(function(a){return /رفع الملف|رفع ملف|Upload a file/i.test(a.innerText);});
               if(tab) tab.click();
             })()
         """.trimIndent())
+        waitUntil(12000) { """!!document.querySelector('.fp-upload-form input[type="file"]')""" }
+        delay(300)
+
+        val b64 = android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP)
+        val b64Q = JSONObject.quote(b64)
+        val nameQ = JSONObject.quote(file.name)
+        val mimeQ = JSONObject.quote(mimeType)
+
+        evalJs("""
+            (function(){
+              var inp = document.querySelector('.fp-upload-form input[type="file"]');
+              if(!inp) return false;
+              var bin = atob($b64Q);
+              var arr = new Uint8Array(bin.length);
+              for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+              var f = new File([arr], $nameQ, {type: $mimeQ});
+              var dt = new DataTransfer();
+              dt.items.add(f);
+              inp.files = dt.files;
+              inp.dispatchEvent(new Event('change', {bubbles:true}));
+              return true;
+            })()
+        """.trimIndent())
         delay(600)
-        pendingUploadFile = file
-        evalJs("""(function(){ var inp = document.querySelector('.fp-upload-form input[type="file"]'); if(inp) inp.click(); })()""")
-        delay(800)
         evalJs("""(function(){ var b = document.querySelector('.fp-upload-btn'); if(b) b.click(); })()""")
-        delay(1200)
+        delay(1500)
     }
 
     private suspend fun waitReturnToCourse(courseUrl: String) {
