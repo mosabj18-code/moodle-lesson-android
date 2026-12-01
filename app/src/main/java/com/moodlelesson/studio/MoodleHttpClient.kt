@@ -9,6 +9,8 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -107,16 +109,68 @@ object MoodleHttpClient {
 
     fun getCourses(baseUrl: String): List<MoodleCourse> {
         val base = baseUrl.trimEnd('/')
-        val doc = getDoc("$base/moodle/my/courses.php")
-        if (currentSesskey == null) currentSesskey = extractSesskey(doc.html())
-        val seen = HashSet<String>()
+        if (currentSesskey == null) {
+            val myDoc = getDoc("$base/moodle/my/")
+            currentSesskey = extractSesskey(myDoc.html())
+        }
+
         val list = mutableListOf<MoodleCourse>()
-        for (a in doc.select("a[href*=/course/view.php?id=]")) {
-            val href = a.absUrl("href")
-            val id = Regex("""[?&]id=(\d+)""").find(href)?.groupValues?.getOrNull(1) ?: continue
-            val name = a.text().replace(Regex("\\s+"), " ").trim()
-            if (name.length > 2 && seen.add(id)) {
-                list.add(MoodleCourse(id, name))
+        val seen = HashSet<String>()
+
+        // 1. Primary: Moodle 4.x AJAX service used by "My courses" page
+        val sess = currentSesskey
+        if (!sess.isNullOrBlank()) {
+            try {
+                val payload = JSONArray().put(
+                    JSONObject()
+                        .put("index", 0)
+                        .put("methodname", "core_course_get_enrolled_courses_by_timeline_classification")
+                        .put("args", JSONObject()
+                            .put("offset", 0)
+                            .put("limit", 100)
+                            .put("classification", "all")
+                            .put("sort", "fullname")
+                            .put("customfieldname", "")
+                            .put("customfieldvalue", ""))
+                )
+                val req = Request.Builder()
+                    .url("$base/moodle/lib/ajax/service.php?sesskey=$sess&info=core_course_get_enrolled_courses_by_timeline_classification")
+                    .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                http.newCall(req).execute().use { res ->
+                    val raw = res.body?.string() ?: "[]"
+                    val arr = JSONArray(raw)
+                    if (arr.length() > 0) {
+                        val item = arr.getJSONObject(0)
+                        if (!item.optBoolean("error", false)) {
+                            val courses = item.optJSONObject("data")?.optJSONArray("courses") ?: JSONArray()
+                            for (i in 0 until courses.length()) {
+                                val c = courses.getJSONObject(i)
+                                val id = c.optInt("id", 0).toString()
+                                val name = c.optString("fullname", "").trim()
+                                if (id != "0" && name.isNotBlank() && seen.add(id)) {
+                                    list.add(MoodleCourse(id, name))
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 2. Fallback: parse static links from /moodle/my/ and /moodle/?redirect=0
+        if (list.isEmpty()) {
+            for (path in listOf("/moodle/my/", "/moodle/?redirect=0")) {
+                val doc = getDoc("$base$path")
+                for (a in doc.select("a[href*=/course/view.php?id=]")) {
+                    val href = a.absUrl("href")
+                    val id = Regex("""[?&]id=(\d+)""").find(href)?.groupValues?.getOrNull(1) ?: continue
+                    val name = a.text().replace(Regex("\\s+"), " ").trim()
+                    if (name.length > 2 && seen.add(id)) {
+                        list.add(MoodleCourse(id, name))
+                    }
+                }
+                if (list.isNotEmpty()) break
             }
         }
         return list
